@@ -1,17 +1,22 @@
 
-const Category = require("../models/Category");
+const {
+    getAllCategories,
+    createNewCategory,
+    updateExistingCategory,
+    deleteExistingCategory
+} = require("../services/categoryService");
 
-// @desc    Get all categories
-// @route   GET /api/categories
+// GET ALL CATEGORIES
 const getCategories = async (req, res) => {
     try {
-        const categories = await Category.find().sort({ name: 1 });
+        const categories = await getAllCategories();
 
         res.status(200).json({
             success: true,
             count: categories.length,
             categories
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -20,20 +25,12 @@ const getCategories = async (req, res) => {
     }
 };
 
-// @desc    Create a category
-// @route   POST /api/categories
+// CREATE CATEGORY
 const createCategory = async (req, res) => {
     try {
         const { name, description } = req.body;
 
-        if (!name || !name.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "Category name is required"
-            });
-        }
-
-        const category = await Category.create({
+        const category = await createNewCategory({
             name: name.trim(),
             description
         });
@@ -43,8 +40,9 @@ const createCategory = async (req, res) => {
             message: "Category created successfully",
             category
         });
+
     } catch (error) {
-        res.status(error.code === 11000 ? 409 : 500).json({
+        res.status(error.code === 11000 ? 409 : 400).json({
             success: false,
             message: error.code === 11000
                 ? "Category already exists"
@@ -53,17 +51,32 @@ const createCategory = async (req, res) => {
     }
 };
 
-// @desc    Update a category
-// @route   PUT /api/categories/:id
+// UPDATE CATEGORY
 const updateCategory = async (req, res) => {
     try {
-        const category = await Category.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            {
-                new: true,
-                runValidators: true
+        const allowedFields = ["name", "description"];
+        const updates = {};
+
+        for (const field of allowedFields) {
+            if (req.body[field] !== undefined) {
+                updates[field] = req.body[field];
             }
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No valid fields provided"
+            });
+        }
+
+        if (updates.name !== undefined) {
+            updates.name = updates.name.trim();
+        }
+
+        const category = await updateExistingCategory(
+            req.params.id,
+            updates
         );
 
         if (!category) {
@@ -78,24 +91,33 @@ const updateCategory = async (req, res) => {
             message: "Category updated successfully",
             category
         });
+
     } catch (error) {
-        res.status(400).json({
+        res.status(error.code === 11000 ? 409 : 400).json({
             success: false,
-            message: error.message
+            message: error.code === 11000
+                ? "Category already exists"
+                : error.message
         });
     }
 };
 
-// @desc    Delete a category
-// @route   DELETE /api/categories/:id
+// DELETE CATEGORY
 const deleteCategory = async (req, res) => {
     try {
-        const category = await Category.findByIdAndDelete(req.params.id);
+        const result = await deleteExistingCategory(req.params.id);
 
-        if (!category) {
+        if (result.notFound) {
             return res.status(404).json({
                 success: false,
                 message: "Category not found"
+            });
+        }
+
+        if (result.hasProducts) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete category because products are using it"
             });
         }
 
@@ -103,6 +125,7 @@ const deleteCategory = async (req, res) => {
             success: true,
             message: "Category deleted successfully"
         });
+
     } catch (error) {
         res.status(400).json({
             success: false,

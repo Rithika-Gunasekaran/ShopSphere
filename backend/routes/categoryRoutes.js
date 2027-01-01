@@ -10,16 +10,21 @@ const {
     deleteCategory
 } = require("../controllers/categoryController");
 
+const {
+    validateCategory,
+    validateCategoryId
+} = require("../middleware/categoryValidator");
+
 // GET all categories
 router.get("/", getCategories);
 
 // CREATE category
-router.post("/", createCategory);
+router.post("/", validateCategory, createCategory);
 
 // UPDATE category
-router.put("/:id", updateCategory);
+router.put("/:id", validateCategoryId, validateCategory, updateCategory);
 
 // DELETE category
-router.delete("/:id", deleteCategory);
+router.delete("/:id", validateCategoryId, deleteCategory);
 
 module.exports = router;

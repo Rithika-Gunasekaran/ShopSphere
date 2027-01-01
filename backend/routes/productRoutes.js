@@ -11,19 +11,24 @@ const {
     deleteProduct
 } = require("../controllers/productController");
 
+const {
+    validateProduct,
+    validateProductId
+} = require("../middleware/productValidator");
+
 // GET all products
 router.get("/", getProducts);
 
 // GET single product
-router.get("/:id", getProductById);
+router.get("/:id", validateProductId, getProductById);
 
 // CREATE product
-router.post("/", createProduct);
+router.post("/", validateProduct, createProduct);
 
 // UPDATE product
-router.put("/:id", updateProduct);
+router.put("/:id", validateProductId, validateProduct, updateProduct);
 
 // DELETE product
-router.delete("/:id", deleteProduct);
+router.delete("/:id", validateProductId, deleteProduct);
 
 module.exports = router;

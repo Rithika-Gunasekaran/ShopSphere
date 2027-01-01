@@ -1,13 +1,19 @@
 
-const Product = require("../models/Product");
 const Category = require("../models/Category");
 
-// Escape special regex characters in search input
+const {
+    getAllProducts,
+    getProduct,
+    createNewProduct,
+    updateExistingProduct,
+    deleteExistingProduct
+} = require("../services/productService");
+
+// Escape special regex characters
 const escapeRegex = (value) =>
     value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // GET ALL PRODUCTS
-// GET /api/products
 const getProducts = async (req, res) => {
     try {
         const {
@@ -22,7 +28,6 @@ const getProducts = async (req, res) => {
 
         const filter = { isActive: true };
 
-        // Search by product name
         if (search) {
             filter.name = {
                 $regex: escapeRegex(search.trim()),
@@ -30,7 +35,6 @@ const getProducts = async (req, res) => {
             };
         }
 
-        // Filter by category
         if (category) {
             if (!/^[0-9a-fA-F]{24}$/.test(category)) {
                 return res.status(400).json({
@@ -42,7 +46,6 @@ const getProducts = async (req, res) => {
             filter.category = category;
         }
 
-        // Price filtering
         if (minPrice !== undefined || maxPrice !== undefined) {
             const priceFilter = {};
 
@@ -79,7 +82,6 @@ const getProducts = async (req, res) => {
             filter.price = priceFilter;
         }
 
-        // Sorting
         const sortOptions = {
             newest: { createdAt: -1 },
             oldest: { createdAt: 1 },
@@ -95,7 +97,6 @@ const getProducts = async (req, res) => {
             });
         }
 
-        // Pagination
         const currentPage = Number(page);
         const perPage = Number(limit);
 
@@ -112,22 +113,16 @@ const getProducts = async (req, res) => {
             });
         }
 
-        const skip = (currentPage - 1) * perPage;
-
-        const totalProducts = await Product.countDocuments(filter);
-
-        const products = await Product.find(filter)
-            .populate("category", "name")
-            .sort(sortOptions[sort])
-            .skip(skip)
-            .limit(perPage);
+        const result = await getAllProducts(
+            filter,
+            sortOptions[sort],
+            currentPage,
+            perPage
+        );
 
         res.status(200).json({
             success: true,
-            totalProducts,
-            currentPage,
-            totalPages: Math.ceil(totalProducts / perPage),
-            products
+            ...result
         });
 
     } catch (error) {
@@ -139,15 +134,11 @@ const getProducts = async (req, res) => {
 };
 
 // GET SINGLE PRODUCT
-// GET /api/products/:id
 const getProductById = async (req, res) => {
     try {
-        const product = await Product.findOne({
-            _id: req.params.id,
-            isActive: true
-        }).populate("category", "name");
+        const product = await getProduct(req.params.id);
 
-        if (!product) {
+        if (!product || !product.isActive) {
             return res.status(404).json({
                 success: false,
                 message: "Product not found"
@@ -168,7 +159,6 @@ const getProductById = async (req, res) => {
 };
 
 // CREATE PRODUCT
-// POST /api/products
 const createProduct = async (req, res) => {
     try {
         const {
@@ -180,19 +170,6 @@ const createProduct = async (req, res) => {
             stock
         } = req.body;
 
-        if (
-            !name ||
-            !description ||
-            price === undefined ||
-            !category ||
-            !image
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide all required product fields"
-            });
-        }
-
         const categoryExists = await Category.findById(category);
 
         if (!categoryExists) {
@@ -202,7 +179,7 @@ const createProduct = async (req, res) => {
             });
         }
 
-        const product = await Product.create({
+        const product = await createNewProduct({
             name,
             description,
             price,
@@ -226,7 +203,6 @@ const createProduct = async (req, res) => {
 };
 
 // UPDATE PRODUCT
-// PUT /api/products/:id
 const updateProduct = async (req, res) => {
     try {
         const allowedFields = [
@@ -267,13 +243,9 @@ const updateProduct = async (req, res) => {
             }
         }
 
-        const product = await Product.findByIdAndUpdate(
+        const product = await updateExistingProduct(
             req.params.id,
-            updates,
-            {
-                new: true,
-                runValidators: true
-            }
+            updates
         );
 
         if (!product) {
@@ -298,10 +270,9 @@ const updateProduct = async (req, res) => {
 };
 
 // DELETE PRODUCT
-// DELETE /api/products/:id
 const deleteProduct = async (req, res) => {
     try {
-        const product = await Product.findByIdAndDelete(req.params.id);
+        const product = await deleteExistingProduct(req.params.id);
 
         if (!product) {
             return res.status(404).json({
